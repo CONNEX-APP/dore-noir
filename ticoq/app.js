@@ -132,6 +132,8 @@ function tAt(ts) {
   return (isNaN(x) ? d : x.getDate() + ' ' + MOIS[x.getMonth()]) + ' ' + hm(ts);
 }
 // Chronologie : une ligne par événement, l'heure au début
+// 30 nov. 2026 (Kevin) : commande approuvée à 0 caisse = « pas de poulet », pas un refus (même règle que la console : gjPZero).
+function isZero(o) { return !!(o && o.status === 'refusee' && !o.refused && (o.zero || o.approvedQty === 0)); }
 function timeline(o) {
   const ev = [];
   (o.hist || []).filter((h) => h.status === 'refusee').forEach((h) => {
@@ -140,9 +142,11 @@ function timeline(o) {
   });
   if (o.at) ev.push([o.at, ((o.hist || []).length ? 'Refaite' : 'Envoyée') + (o.by ? ' par ' + o.by : '') + ' · ' + o.qty + ' caisses', '']);
   if (o.decidedAt) {
-    if (o.status === 'refusee') ev.push([o.decidedAt, 'Refusée' + (o.kComment ? ' : « ' + o.kComment + ' »' : ''), 'r']);
+    if (isZero(o)) ev.push([o.decidedAt, 'Approuvée · 0 caisse (pas de poulet)' + (o.kComment ? ' : « ' + o.kComment + ' »' : ''), 'g']);
+    else if (o.status === 'refusee') ev.push([o.decidedAt, 'Refusée' + (o.kComment ? ' : « ' + o.kComment + ' »' : ''), 'r']);
     else ev.push([o.decidedAt, 'Approuvée' + (o.auto ? ' automatiquement' : '') + ' · ' + (o.approvedQty != null ? o.approvedQty : o.qty) + ' caisses' + (o.kComment ? ' : « ' + o.kComment + ' »' : ''), 'g']);
   }
+  if (isZero(o) && o.zeroOk) ev.push([o.zeroOk.at, 'Vue par ' + (o.zeroOk.by || 'le gérant') + ' · rien à commander chez Exceldor', 'g']);
   if (o.placedAt) ev.push([o.placedAt, 'Placée chez Exceldor', '']);
   if (o.recvAt) ev.push([o.recvAt, 'Reçue' + (o.recvBy ? ' par ' + o.recvBy : '') + (o.diff ? ' · avec écart' : ''), 'g']);
   else if (stageOf(o) === 'done') ev.push(['', 'Reçue' + (o.diff ? ' · avec écart' : ''), 'g']);
@@ -160,28 +164,28 @@ function calcHtml(o) {
     (c.below ? '<div class="why" style="border-color:var(--rouge)">Standing sous la moyenne</div>' : '') + why;
 }
 function restLine(o) {
-  const q = o.status === 'refusee' ? o.qty : (o.approvedQty != null ? o.approvedQty : o.qty);
+  const q = isZero(o) ? 0 : (o.status === 'refusee' ? o.qty : (o.approvedQty != null ? o.approvedQty : o.qty));
   const sg = stageOf(o);
-  const cls = o.status === 'refusee' ? 'past ref' : (sg === 'done' ? 'past done' : 'past open');
+  const cls = isZero(o) ? 'past done' : o.status === 'refusee' ? 'past ref' : (sg === 'done' ? 'past done' : 'past open');
   const k = o.st + '|' + o.id;
   return '<div class="' + cls + '" data-past="' + esc(k) + '"><div class="row"><b>Livraison ' + esc(frD(o.delivery)) + '</b><b>' + esc(q) + ' caisses</b></div>' +
     timeline(o) + (DET[k] ? '<div class="pcalc">' + calcHtml(o) + '</div>' : '<div class="small mut" style="margin-top:6px">Touche pour voir le calcul</div>') + '</div>';
 }
 const ST_ORDER = ['stl', 'cap', 'bel', 'j23'];
-function stageOf(o) { return o.stage || (o.status === 'a_approuver' || o.status === 'refusee' ? 'todo' : (['recue', 'recu', 'ferme'].indexOf(o.status) >= 0 ? 'done' : 'recv')); }
+function stageOf(o) { if (isZero(o)) return 'done'; return o.stage || (o.status === 'a_approuver' || o.status === 'refusee' ? 'todo' : (['recue', 'recu', 'ferme'].indexOf(o.status) >= 0 ? 'done' : 'recv')); }
 const NAMES = { stl: 'St-Louis', cap: 'Cap', bel: 'Bellefeuille', j23: 'Jean-XXIII' };
 function storeCard(st) {
   const L = ORDERS.filter((o) => o.st === st);
   const todo = L.filter((o) => o.status === 'a_approuver');
   const past = L.filter((o) => o.status !== 'a_approuver').sort((a, b) => {
-    const r = (o) => (o.status === 'refusee' ? 0 : stageOf(o) === 'recv' ? 1 : 2);
+    const r = (o) => (o.status === 'refusee' && !isZero(o) ? 0 : stageOf(o) === 'recv' ? 1 : 2);
     return r(a) - r(b) || String(b.delivery || '').localeCompare(String(a.delivery || ''));
   });
   const nOpen = past.filter((o) => stageOf(o) === 'recv').length;
   const open = !!OPEN[st];
   return '<div class="card st' + (todo.length ? ' todo' : '') + '">' +
     '<button class="sthead" data-st="' + st + '"><span class="tri' + (open ? ' on' : '') + '">▸</span><span class="store">' + esc(NAMES[st]) + '</span>' +
-    (todo.length ? '<span class="chip c-a_approuver">' + todo.length + ' à approuver</span>' : (past.some((o) => o.status === 'refusee') ? '<span class="small" style="color:#ff8a8d;font-weight:700">Refusée · à refaire</span>' : (nOpen ? '<span class="small mut">' + nOpen + ' à recevoir</span>' : ''))) + '</button>' +
+    (todo.length ? '<span class="chip c-a_approuver">' + todo.length + ' à approuver</span>' : (past.some((o) => o.status === 'refusee' && !isZero(o)) ? '<span class="small" style="color:#ff8a8d;font-weight:700">Refusée · à refaire</span>' : (nOpen ? '<span class="small mut">' + nOpen + ' à recevoir</span>' : ''))) + '</button>' +
     todo.map(todoCard).join('') +
     (open ? (past.length ? '<div class="pastlist">' + past.map(restLine).join('') + '</div>' : '<div class="small mut" style="padding:10px 4px 2px">Aucune commande ces 10 derniers jours.</div>') : '') +
     '</div>';
