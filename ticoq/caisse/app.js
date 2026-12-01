@@ -4,7 +4,7 @@
    16 h Caisse 1 (souper) ouverte + Caisse 2 (PM) fermée et ré-ouverte (veillée) · 20 h Caisse 1 fermée · 22 h Caisse 2 fermée.
    Les règles sont dans le serveur (backend/ticoq-caisseapp.js) ; l'app demande l'état chaque minute. */
 'use strict';
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 const API = 'https://www.ti-coq.com/_functions/caisseapp';
 const PAGE = 'https://www.ti-coq.com/caisse';
 const STORES = [['stl', 'St-Louis-de-France'], ['cap', 'Cap-de-la-Madeleine'], ['bel', 'Bellefeuille'], ['j23', 'Jean-XXIII']];
@@ -223,13 +223,36 @@ $('gerGo').addEventListener('click', () => {
   let n = 0; clearInterval(S.gT); S.gT = setInterval(() => { gerLogin(); if (++n > 15) { clearInterval(S.gT); if (!S.gOk) gerFail('La console ne répond pas. Vérifie la connexion et réessaie.'); } }, 3000);
 });
 function gerShow() {
-  S.gOk = true; S.gCode = null; clearInterval(S.gT);
+  S.gOk = true; S.gCode = null; clearInterval(S.gT); S.gPend = 0; S.gWant = false; gerWaitUi(false);
   $('gerAsk').classList.add('hide'); $('gerCode').value = '';
   $('gwrap').classList.remove('hide'); $('gerTop').classList.remove('hide'); $('gerBtn').classList.add('hide'); $('dot').classList.add('hide');
   gerLayout();
   clearTimeout(S.gTo); S.gTo = setTimeout(gerBack, GER_MAX);
 }
+// 1er déc. 2026 (Kevin) : pas de retour à la caisse tant que la console a des changements pas encore envoyés (coupure Internet).
+// La console (couche « HORS LIGNE » de GESTION) envoie { tc:'gestapp-pending', n } toutes les 3 s.
+function gerWaitUi(on) {
+  $('gerWait').classList.toggle('hide', !on); $('gerForce').classList.toggle('hide', !on); $('gerBack').classList.toggle('hide', on);
+  if (on) $('gerWait').textContent = '⏳ Attends le retour d’Internet — ' + S.gPend + ' changement' + (S.gPend > 1 ? 's' : '') + ' pas encore envoyé' + (S.gPend > 1 ? 's' : '') + '. Retour à la caisse dès que tout est envoyé.';
+}
 function gerBack() {
+  if (S.gOk && S.gPend > 0) {
+    S.gWant = true; S.gForceArm = false; $('gerForce').textContent = 'Quitter quand même'; gerWaitUi(true);
+    postFrames($('gframe'), { tc: 'gestapp-askpending' });
+    return;
+  }
+  gerClose();
+}
+$('gerForce').addEventListener('click', () => {
+  if (!S.gForceArm) {
+    S.gForceArm = true; $('gerForce').textContent = 'Toucher encore : les changements pas envoyés seront perdus';
+    setTimeout(() => { S.gForceArm = false; $('gerForce').textContent = 'Quitter quand même'; }, 5000);
+    return;
+  }
+  gerClose();
+});
+function gerClose() {
+  S.gWant = false; S.gPend = 0; S.gForceArm = false; gerWaitUi(false);
   clearTimeout(S.gTo); clearInterval(S.gT); S.gCode = null;
   if (S.gOk) postFrames($('gframe'), { tc: 'gestapp-logout' });
   S.gOk = false;
@@ -245,6 +268,10 @@ window.addEventListener('message', (e) => {
   if (m.tc === 'gestapp-ready') gerLogin();
   else if (m.tc === 'gestapp-ok' && !S.gOk && !$('gerAsk').classList.contains('hide')) gerShow();
   else if (m.tc === 'gestapp-err' && S.gCode) gerFail(m.err || 'Code refusé');
+  else if (m.tc === 'gestapp-pending') {
+    S.gPend = Math.max(0, +m.n || 0);
+    if (S.gWant) { if (!S.gPend) gerClose(); else gerWaitUi(true); }
+  }
 });
 
 // ---------- Démarrage ----------
