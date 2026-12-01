@@ -4,7 +4,7 @@
    16 h Caisse 1 (souper) ouverte + Caisse 2 (PM) fermée et ré-ouverte (veillée) · 20 h Caisse 1 fermée · 22 h Caisse 2 fermée.
    Les règles sont dans le serveur (backend/ticoq-caisseapp.js) ; l'app demande l'état chaque minute. */
 'use strict';
-const VERSION = '1.1.2';
+const VERSION = '1.1.3';
 const API = 'https://www.ti-coq.com/_functions/caisseapp';
 const PAGE = 'https://www.ti-coq.com/caisse';
 const STORES = [['stl', 'St-Louis-de-France'], ['cap', 'Cap-de-la-Madeleine'], ['bel', 'Bellefeuille'], ['j23', 'Jean-XXIII']];
@@ -71,21 +71,31 @@ function ringOnce(msgs) {
 }
 
 // ---------- Alarmes ----------
+// 1er déc. 2026 (Kevin) : une ouverture, une fermeture ou un règlement de livreur en cours sur une caisse (page Caisse,
+// message { tc:'caisseapp-busy', c:'c1'|'c2' } aux 3 s) fait taire les alarmes de CETTE caisse. Plus de message depuis 10 s = plus occupée.
+function caisseBusy() { return S.busyC && Date.now() - (S.busyAt || 0) < 10000 ? S.busyC : ''; }
+function liveAlarms() {
+  const A = (S.state && S.state.actives) || [], c = caisseBusy();
+  if (!c) return A;
+  const re = new RegExp('caisse\\s*' + c.slice(1) + '\\b', 'i');
+  return A.filter((a) => !re.test(String(a.msg || '')));
+}
 function render() {
-  const A = (S.state && S.state.actives) || [];
+  const A = liveAlarms();
   const on = A.length && Date.now() >= S.snoozeUntil;
   $('dot').classList.toggle('warn', !!A.length);
   $('dot').textContent = A.length ? '⏰' : '🔔';
   if (on) {
     $('alarmMsg').innerHTML = A.map((a) => '<div>' + a.msg.replace(/[<&]/g, '') + '</div>').join('');
     if ($('alarm').classList.contains('hide')) { $('alarm').classList.remove('hide'); ringOnce(A.map((a) => a.msg)); }
-    if (!S.ringT) S.ringT = setInterval(() => { const L = (S.state && S.state.actives) || []; if (L.length && Date.now() >= S.snoozeUntil) ringOnce(L.map((a) => a.msg)); }, 15000);
+    if (!S.ringT) S.ringT = setInterval(() => { const L = liveAlarms(); if (L.length && Date.now() >= S.snoozeUntil) ringOnce(L.map((a) => a.msg)); }, 15000);
   } else {
     $('alarm').classList.add('hide');
     if (S.ringT) { clearInterval(S.ringT); S.ringT = null; }
     try { if (!A.length) speechSynthesis.cancel(); } catch (e) {}
   }
 }
+setInterval(() => { if (S.busyC && !caisseBusy()) { S.busyC = ''; render(); } }, 5000);
 $('alarmOk').addEventListener('click', () => { begin(); S.snoozeUntil = Date.now() + SNOOZE; try { speechSynthesis.cancel(); } catch (e) {} render(); setTimeout(render, SNOOZE + 500); });
 
 async function poll() {
@@ -175,6 +185,7 @@ window.addEventListener('message', (e) => {
   if (e.origin !== EMBED_O) return;
   const m = e.data;
   if (m && m.tc === 'caisseapp-paired' && m.g) { LS.set('tcc_g', m.g); LS.set('tcc_gst', m.st || ''); S.embedOk = true; }
+  if (m && m.tc === 'caisseapp-busy') { const was = caisseBusy(); S.busyC = /^c[12]$/.test(m.c || '') ? m.c : ''; S.busyAt = Date.now(); if (was !== caisseBusy()) { try { speechSynthesis.cancel(); } catch (x) {} render(); } }
 });
 function feedEmbed() {
   const g = LS.get('tcc_g'), st = LS.get('tcc_gst') || LS.get('tcc_st');
@@ -282,7 +293,7 @@ function begin() {
   $('start').classList.add('hide');
   if (!LS.get('tcc_sub')) askNotif().then((r) => { if (r === 'refus') toast('Notifications refusées : Réglages › Notifications › Caisse.', true); });
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
-  const L = (S.state && S.state.actives) || [];
+  const L = liveAlarms();
   if (L.length && Date.now() >= S.snoozeUntil) ringOnce(L.map((a) => a.msg));
   poll();
 }
