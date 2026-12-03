@@ -1,11 +1,11 @@
-/* Dalle Ti-Coq — app iPad v1.0.0 (27 nov. 2026)
+/* Dalle Ti-Coq — app iPad v1.0.1 (3 déc. 2026 ; v1.0.0 27 nov.)
    - Affiche la Dalle (ti-coq.com/_functions/dalle) et garde le dernier affichage quand le Wi-Fi coupe.
    - La Dalle est lue en arrière-plan toutes les 10 s ; on ne remplace l'écran que par une Dalle complète.
    - La dernière Dalle est gardée sur l'iPad : l'app rouvre avec elle même sans réseau.
    - Alarmes sonores (dalleAlarm), mêmes sons que la page « Dalle son ». */
 (function () {
   'use strict';
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.0.1';
   var FN = 'https://www.ti-coq.com/_functions/';
   var BASE = FN + 'dalle', API = FN + 'dalleAlarm', CSS = FN + 'dalleCss';
   var TICK = 10000, REPEAT = 20000, FETCH_MS = 8000;
@@ -53,9 +53,30 @@
   // Affiche une Dalle : on la charge dans le cadre caché, puis on échange (pas d'écran blanc).
   function show(h) {
     var f = hid();
-    f.onload = function () { f.onload = null; var o = vis(); try { f.contentWindow.scrollTo(0, o.contentWindow.scrollY || 0); } catch (e) {} o.classList.remove('on'); f.classList.add('on'); };
+    f.onload = function () { f.onload = null; var o = vis(); try { f.contentWindow.scrollTo(0, o.contentWindow.scrollY || 0); } catch (e) {} o.classList.remove('on'); f.classList.add('on'); hook(f); };
     f.srcdoc = build(h);
   }
+  // v1.0.1 (3 déc. 2026, Kevin : « quand on pèse Prête sur dalle ça bug, pas fluide, ça te ramène en haut ») :
+  // les boutons Prête / Partie / Appelé / Annuler sont envoyés en arrière-plan ; la Dalle se remet à jour sans quitter
+  // l'écran et en gardant la position (avant : le formulaire rechargeait la page et remontait en haut).
+  var QUIET = { ready: 1, gone: 1, called: 1, undo: 1 }, again = false;
+  function hook(f) {
+    var d; try { d = f.contentDocument; } catch (e) { return; }
+    if (!d || d.__tcHook) return; d.__tcHook = 1;
+    d.addEventListener('submit', function (ev) {
+      var fm = ev.target; if (!fm || String(fm.method || '').toLowerCase() !== 'post' || (fm.target && fm.target !== '_self')) return;
+      var a = fm.querySelector('input[name="a"]'); if (!a || !QUIET[a.value]) return;
+      if (String(fm.action || '').indexOf(FN + 'dalle') !== 0) return;
+      ev.preventDefault();
+      var b = fm.querySelector('button'); if (b) { b.disabled = true; b.style.opacity = '.6'; b.textContent = '✓ …'; }
+      var body = [].slice.call(fm.elements).filter(function (x) { return x.name; }).map(function (x) { return encodeURIComponent(x.name) + '=' + encodeURIComponent(x.value); }).join('&');
+      fetch(fm.action, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body, cache: 'no-store' })
+        .then(function () { now(); })
+        .catch(function () { if (b) { b.disabled = false; b.style.opacity = ''; b.textContent = 'Pas de réseau — réessayer'; } if (!failSince) failSince = Date.now(); paint(); });
+    }, true);
+  }
+  // Relecture tout de suite (si une lecture est déjà en cours, on relit juste après).
+  function now() { if (busy) { again = true; return; } refresh(); }
   // Le cadre visible a-t-il quitté la Dalle gardée (bouton touché, page du serveur) ?
   function navigated() { try { return !vis().contentDocument || vis().contentDocument.URL !== 'about:srcdoc'; } catch (e) { return true; } }
 
@@ -86,7 +107,7 @@
       } else {
         fail();
       }
-    } finally { busy = false; paint(); }
+    } finally { busy = false; paint(); if (again) { again = false; setTimeout(refresh, 50); } }
   }
   function fail() {
     if (!failSince) failSince = Date.now();

@@ -1,5 +1,5 @@
 /* Service worker — Dalle Ti-Coq (iPad Dalle) : l'app s'ouvre même sans réseau. */
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const APP_CACHE = 'tcdalle-' + VERSION;
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', '../icons/icon-192.png', '../icons/apple-touch-icon.png'];
 
