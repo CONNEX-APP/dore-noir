@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111316">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Cuisinier">
+<meta name="robots" content="noindex">
+<title>Cuisinier Ti-Coq</title>
+<!-- Cuisinier Ti-Coq — app iPad v1.0.0 (3 déc. 2026). Affiche www.ti-coq.com/cuisinier en plein écran,
+     garde le réglage de l'iPad (succursale + code) et le redonne à la page à chaque ouverture. -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+:root{--rouge:#D7262B;--charbon:#111316;--fumee:#1E2125;--ligne:#2C3036;--mut:#9AA0A8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--charbon);color:#fff;font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden}
+.hide{display:none!important}
+#frame{position:fixed;left:0;right:0;top:env(safe-area-inset-top);bottom:0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:var(--charbon)}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--charbon);z-index:3;text-align:center;padding:24px}
+#load .logo{font-weight:800;font-size:34px}#load .logo span{color:var(--rouge)}
+#load .sub{color:var(--mut)}
+#st{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:8;font:700 15px -apple-system,system-ui,sans-serif;padding:7px 14px;border-radius:999px;background:#b45309;color:#fff;white-space:nowrap;pointer-events:none}
+#dot{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:10;width:38px;height:38px;border-radius:50%;background:rgba(30,33,37,.85);border:1px solid var(--ligne);color:#fff;display:grid;place-items:center;font-size:18px;opacity:.55}
+#menu{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:11;display:flex;align-items:center;justify-content:center}
+#menu .box{background:var(--fumee);border:1px solid var(--ligne);border-radius:16px;padding:18px;width:min(420px,90vw);display:flex;flex-direction:column;gap:10px}
+#menu h3{margin:0;font-size:18px}#menu p{margin:0;color:var(--mut);font-size:13px;line-height:1.4}
+#menu button{font:700 17px -apple-system,system-ui,sans-serif;padding:13px;border-radius:12px;border:0;background:#3f3f46;color:#fff}
+#menu button.red{background:#7f1d1d}
+</style>
+</head>
+<body>
+<iframe id="frame" allow="autoplay; clipboard-write" title="Cuisinier Ti-Coq"></iframe>
+<div id="load"><div class="logo">Ti-Coq <span>Cuisinier</span></div><div class="sub" id="loadSub">Chargement de l'écran du cuisinier…</div></div>
+<div id="st" class="hide"></div>
+<button id="dot" aria-label="Menu">⋯</button>
+<div id="menu" class="hide"><div class="box"><h3>Cuisinier Ti-Coq</h3><p id="minfo"></p>
+<button id="mrel">↻ Recharger l'écran</button><button id="mun" class="red">Retirer le réglage de cet iPad</button><button id="mclose">Fermer</button></div></div>
+<script src="app.js"></script>
+</body>
+</html>
